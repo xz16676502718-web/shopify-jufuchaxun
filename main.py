@@ -145,6 +145,154 @@ def normalize_reason_code(value):
     return aliases.get(value, value)
 
 
+# ==================== 争议无效默认原因与所需凭证类型（写入表格 AH 列） ====================
+# Shopify API 不返回后台"拒付回复"页面上的内容，这里按 Shopify 官方帮助文档
+# （"回应拒付和查询"/"拒付或查询的原因"）建立对照表：
+#   默认原因 = 后台回复表单中"争议发起的原因"下拉框默认选中的争议无效原因；
+#   所需凭证类型 = 该原因下"您提供的支持证据"清单，每个凭证类型占一行。
+# 单元格格式：第一行默认原因，第二行起每行一个凭证类型。
+# ⚠️ 默认原因为草案用词；如与后台实际显示不一致，直接修改下表文本即可，不影响其他逻辑。
+DISPUTE_RESPONSE_GUIDE = {
+    "product_not_received": ("产品已送达客户", [
+        "客户沟通记录",
+        "发货文件",
+        "服务证明",
+        "支持您申诉的任何其他证据",
+    ]),
+    "product_unacceptable": ("产品与描述相符", [
+        "购买时的产品页面",
+        "订单和发货记录",
+        "发货前照片",
+        "质量控制记录",
+        "客户沟通记录",
+        "退货政策和流程",
+        "支持工单历史记录",
+        "支持您申诉的任何其他证据",
+    ]),
+    "credit_not_processed": ("已向客户退款", [
+        "退款交易记录",
+        "银行或处理方对账单",
+        "退款政策",
+        "客户沟通记录",
+        "退货追踪",
+        "支持您申诉的任何其他证据",
+    ]),
+    "duplicate": ("未重复扣款", [
+        "交易日志",
+        "订单详细信息对比",
+        "预授权解释",
+        "每笔交易的收据",
+        "退款确认",
+        "客户沟通记录",
+        "支持您申诉的任何其他证据",
+    ]),
+    "fraudulent": ("付款经客户本人授权", [
+        "AVS 和 CVV 验证",
+        "设备和 IP 数据",
+        "3D Secure 身份验证",
+        "订单历史记录",
+        "配送确认",
+        "客户沟通记录",
+        "支持您申诉的任何其他证据",
+    ]),
+    "unrecognized": ("付款经客户本人授权", [
+        "AVS 和 CVV 验证",
+        "设备和 IP 数据",
+        "3D Secure 身份验证",
+        "订单历史记录",
+        "配送确认",
+        "客户沟通记录",
+        "支持您申诉的任何其他证据",
+    ]),
+    "debit_not_authorized": ("付款经客户本人授权", [
+        "AVS 和 CVV 验证",
+        "设备和 IP 数据",
+        "3D Secure 身份验证",
+        "订单历史记录",
+        "配送确认",
+        "客户沟通记录",
+        "支持您申诉的任何其他证据",
+    ]),
+    "subscription_canceled": ("订阅在扣款时处于有效状态", [
+        "订阅协议",
+        "取消政策",
+        "取消记录",
+        "使用日志",
+        "账单通知",
+        "客户沟通记录",
+        "支持您申诉的任何其他证据",
+    ]),
+    "general": ("扣款金额正确", [
+        "明细收据",
+        "结账确认",
+        "定价政策",
+        "汇率文件",
+        "客户沟通记录",
+        "系统日志",
+        "支持您申诉的任何其他证据",
+    ]),
+    "customer_initiated": ("扣款合法有效", [
+        "明细收据",
+        "结账确认",
+        "客户沟通记录",
+        "订单历史记录",
+        "支持您申诉的任何其他证据",
+    ]),
+    "bank_not_process": ("扣款合法有效", [
+        "明细收据",
+        "结账确认",
+        "客户沟通记录",
+        "订单历史记录",
+        "支持您申诉的任何其他证据",
+    ]),
+    "incorrect_account_details": ("扣款合法有效", [
+        "明细收据",
+        "结账确认",
+        "客户沟通记录",
+        "订单历史记录",
+        "支持您申诉的任何其他证据",
+    ]),
+    "insufficient_funds": ("扣款合法有效", [
+        "明细收据",
+        "结账确认",
+        "客户沟通记录",
+        "订单历史记录",
+        "支持您申诉的任何其他证据",
+    ]),
+    "canceled": ("扣款合法有效", [
+        "明细收据",
+        "结账确认",
+        "客户沟通记录",
+        "订单历史记录",
+        "支持您申诉的任何其他证据",
+    ]),
+    "noncompliant": ("扣款合法有效", [
+        "明细收据",
+        "结账确认",
+        "客户沟通记录",
+        "订单历史记录",
+        "支持您申诉的任何其他证据",
+    ]),
+}
+
+# 未识别原因的兜底清单（保持通用，避免 AH 列留空）。
+DISPUTE_RESPONSE_GUIDE_GENERIC = ("扣款合法有效", [
+    "明细收据",
+    "结账确认",
+    "客户沟通记录",
+    "订单历史记录",
+    "支持您申诉的任何其他证据",
+])
+
+
+def build_reason_evidence_text(raw_reason):
+    """生成 AH 列文本：第一行为后台默认选中的争议无效原因，随后每行一个所需凭证类型。"""
+    invalid_reason, evidence_list = DISPUTE_RESPONSE_GUIDE.get(
+        str(raw_reason or "").strip().lower(), DISPUTE_RESPONSE_GUIDE_GENERIC
+    )
+    return "\n".join([invalid_reason] + list(evidence_list))
+
+
 def _clean_shopify_alert_text(value):
     """Convert Shopify ResourceAlert HTML/text to readable plain text."""
     text = html.unescape(str(value or ""))
@@ -1326,6 +1474,7 @@ def fetch_disputes_for_shop(store, token_cache):
                     "amount": str(d.get("amount", "0")),
                     "currency": d.get("currency", "USD"),
                     "reason": reason_cn,
+                    "reason_evidence": build_reason_evidence_text(raw_reason),
                     "customer_name": cust_name,
                     "customer_email": cust_email,
                     "evidence_due_date": evidence_due_date,
